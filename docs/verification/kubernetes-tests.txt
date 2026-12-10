@@ -1,0 +1,40 @@
+partitioned roll out complete: 1 new pods have been updated...
+partitioned roll out complete: 1 new pods have been updated...
+partitioned roll out complete: 1 new pods have been updated...
+Waiting for deployment "identity" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "identity" rollout to finish: 1 old replicas are pending termination...
+deployment "identity" successfully rolled out
+deployment "billing" successfully rolled out
+deployment "payments" successfully rolled out
+deployment "subscriptions" successfully rolled out
+Waiting for deployment "notifications" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "notifications" rollout to finish: 1 old replicas are pending termination...
+deployment "notifications" successfully rolled out
+deployment "mock-payment" successfully rolled out
+deployment "mock-provisioning" successfully rolled out
+deployment "gateway" successfully rolled out
+deployment "web" successfully rolled out
+job.batch/integration-1795803537 created
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-8.3.5, pluggy-1.7.0 -- /usr/local/bin/python
+cachedir: .pytest_cache
+rootdir: /app
+configfile: pytest.ini
+plugins: asyncio-0.26.0, anyio-4.16.0
+asyncio: mode=Mode.STRICT, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 12 items
+
+tests/test_journeys.py::test_public_boundary_and_authentication PASSED   [  8%]
+tests/test_journeys.py::test_resource_ownership PASSED                   [ 16%]
+tests/test_journeys.py::test_successful_payment_is_idempotent_and_settles_bill PASSED [ 25%]
+tests/test_journeys.py::test_declined_payment_leaves_bill_unpaid_and_allows_retry PASSED [ 33%]
+tests/test_journeys.py::test_lost_gateway_response_reconciles_without_second_charge PASSED [ 41%]
+tests/test_journeys.py::test_concurrent_checkout_keeps_one_active_payment PASSED [ 50%]
+tests/test_journeys.py::test_provisioning_success_rejection_recovery_and_activation_bill PASSED [ 58%]
+tests/test_journeys.py::test_notification_delivery_preferences_and_read_state PASSED [ 66%]
+tests/test_journeys.py::test_duplicate_events_do_not_repeat_notifications PASSED [ 75%]
+tests/test_journeys.py::test_service_issue_advisory_is_asynchronous PASSED [ 83%]
+tests/test_journeys.py::test_registration_recovery_password_change_and_revocation PASSED [ 91%]
+tests/test_journeys.py::test_malformed_event_is_dead_lettered PASSED     [100%]
+
+============================= 12 passed in 32.62s ==============================

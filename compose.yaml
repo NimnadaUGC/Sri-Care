@@ -1,0 +1,171 @@
+name: sri-care
+
+x-backend: &backend
+  image: sri-care-backend:local
+  restart: unless-stopped
+  init: true
+  healthcheck:
+    test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready')"]
+    interval: 10s
+    timeout: 5s
+    retries: 10
+  depends_on:
+    postgres: {condition: service_healthy}
+  networks: [backend]
+
+x-environment: &environment
+  INTERNAL_KEY: ${INTERNAL_KEY:?Run python3 scripts/setup.py first}
+  JWT_SECRET: ${JWT_SECRET:?Run python3 scripts/setup.py first}
+  RABBITMQ_URL: amqp://sricare:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+  IDENTITY_URL: http://identity:8000
+  SMTP_HOST: mailpit
+  SMTP_PORT: 1025
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  PUBLIC_ORIGINS: ${PUBLIC_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+
+services:
+  postgres:
+    image: sri-care-postgres:local
+    build: ./infra/postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD}
+      PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD}
+      SUBSCRIPTIONS_DB_PASSWORD: ${SUBSCRIPTIONS_DB_PASSWORD}
+      NOTIFICATIONS_DB_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD}
+      MOCK_PAYMENT_DB_PASSWORD: ${MOCK_PAYMENT_DB_PASSWORD}
+      MOCK_PROVISIONING_DB_PASSWORD: ${MOCK_PROVISIONING_DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    hostname: sri-care-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: sricare
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      RABBITMQ_NODENAME: rabbit@sri-care-rabbitmq
+    ports: ["127.0.0.1:15672:15672"]
+    volumes: [rabbit-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    networks: [backend]
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports: ["127.0.0.1:18025:8025"]
+    volumes: [mail-data:/data]
+    environment:
+      MP_DATABASE: /data/mailpit.db
+    networks: [backend]
+
+  identity:
+    <<: *backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      <<: *environment
+      SERVICE: identity
+      DATABASE_URL: postgresql+psycopg://identity:${IDENTITY_DB_PASSWORD}@postgres/identity
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-SriCare!2026}
+
+  billing:
+    <<: *backend
+    environment:
+      <<: *environment
+      SERVICE: billing
+      DATABASE_URL: postgresql+psycopg://billing:${BILLING_DB_PASSWORD}@postgres/billing
+
+  payments:
+    <<: *backend
+    environment:
+      <<: *environment
+      SERVICE: payments
+      DATABASE_URL: postgresql+psycopg://payments:${PAYMENTS_DB_PASSWORD}@postgres/payments
+
+  subscriptions:
+    <<: *backend
+    environment:
+      <<: *environment
+      SERVICE: subscriptions
+      DATABASE_URL: postgresql+psycopg://subscriptions:${SUBSCRIPTIONS_DB_PASSWORD}@postgres/subscriptions
+
+  notifications:
+    <<: *backend
+    environment:
+      <<: *environment
+      SERVICE: notifications
+      DATABASE_URL: postgresql+psycopg://notifications:${NOTIFICATIONS_DB_PASSWORD}@postgres/notifications
+
+  mock-payment:
+    <<: *backend
+    environment:
+      <<: *environment
+      SERVICE: mock_payment
+      DATABASE_URL: postgresql+psycopg://mock_payment:${MOCK_PAYMENT_DB_PASSWORD}@postgres/mock_payment
+
+  mock-provisioning:
+    <<: *backend
+    environment:
+      <<: *environment
+      SERVICE: mock_provisioning
+      DATABASE_URL: postgresql+psycopg://mock_provisioning:${MOCK_PROVISIONING_DB_PASSWORD}@postgres/mock_provisioning
+
+  gateway:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    volumes: ["./infra/nginx/gateway.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on:
+      identity: {condition: service_healthy}
+      billing: {condition: service_healthy}
+      payments: {condition: service_healthy}
+      subscriptions: {condition: service_healthy}
+      notifications: {condition: service_healthy}
+    networks: [backend, frontend]
+
+  web:
+    image: sri-care-web:local
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:80"]
+    depends_on: [gateway]
+    networks: [frontend]
+
+  tests:
+    <<: *backend
+    profiles: [test]
+    restart: "no"
+    healthcheck: {disable: true}
+    volumes: ["./backend/tests:/app/tests:ro"]
+    environment:
+      BASE_URL: http://gateway:8080
+      INTERNAL_KEY: ${INTERNAL_KEY}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-SriCare!2026}
+      RABBITMQ_URL: amqp://sricare:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+    command: [python, -m, pytest, tests, -v, --tb=short]
+
+networks:
+  backend:
+  frontend:
+
+volumes:
+  postgres-data:
+  rabbit-data:
+  mail-data:
