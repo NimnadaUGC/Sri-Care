@@ -399,7 +399,7 @@ PAGES = [('1 Introduction and requirements',
   [('h', '14.1 Docker Compose development environment'),
    ('p',
     'From Assignment_04/Sri_Care, generate configuration and start the complete system. Python 3 is needed '
-    'for setup; Docker Desktop or Docker Engine with Compose v2 builds the runtime images. Node is needed '
+    'for setup; Docker Desktop or Docker Engine with Compose builds the runtime images. Node is needed '
     'locally only when running the frontend development server. The following commands match the delivered '
     'project [5].'),
    ('code', 'python3 scripts/setup.py\ndocker compose up -d --build --wait\ndocker compose ps'),
